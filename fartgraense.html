@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fartgrænse · Hvor hurtigt må jeg køre?</title>
+<style>
+  :root{
+    --bg:#0a0e17; --panel:#121826; --panel-2:#0f1420; --line:#1f2a3d;
+    --gold:#e0b64c; --gold-soft:#f5d97a; --text:#e8edf5; --muted:#8b95a7;
+    --green:#3ecf8e; --amber:#f0a935; --red:#ff5a5f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1100px 700px at 50% -10%, #131c2e 0%, var(--bg) 60%);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    padding:22px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:480px;margin:0 auto}
+
+  header{text-align:center;margin-bottom:18px}
+  .eyebrow{font-size:11px;letter-spacing:.32em;text-transform:uppercase;
+    color:var(--gold);font-weight:600;margin-bottom:8px}
+  h1{font-size:22px;margin:0;font-weight:600;letter-spacing:.01em}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+
+  .card{background:linear-gradient(180deg,var(--panel) 0%,var(--panel-2) 100%);
+    border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:14px}
+
+  .hero{display:flex;gap:18px;align-items:center;justify-content:center}
+  .sign{--d:150px;width:var(--d);height:var(--d);border-radius:50%;background:#fff;
+    border:calc(var(--d)*0.13) solid #d81f2a;display:flex;align-items:center;
+    justify-content:center;flex:0 0 auto;box-shadow:0 8px 30px rgba(0,0,0,.45);
+    transition:border-color .25s ease}
+  .sign .num{color:#0a0a0a;font-weight:800;line-height:1;font-size:calc(var(--d)*0.42);
+    font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .sign.unknown{border-color:#8b95a7}
+  .sign.unknown .num{color:#8b95a7}
+  .sign.nolimit{border-color:#333}
+  .sign.over{animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 8px 30px rgba(0,0,0,.45)}
+    50%{box-shadow:0 0 0 8px rgba(255,90,95,.25),0 8px 30px rgba(0,0,0,.45)}}
+
+  .speed{flex:1;text-align:center;min-width:0}
+  .speed .val{font-size:52px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;
+    letter-spacing:-.02em;color:var(--text);transition:color .25s ease}
+  .speed .val.ok{color:var(--green)}
+  .speed .val.warn{color:var(--amber)}
+  .speed .val.over{color:var(--red)}
+  .speed .unit{color:var(--muted);font-size:13px;margin-top:6px;letter-spacing:.14em;
+    text-transform:uppercase}
+
+  .meta{display:flex;flex-direction:column;gap:12px}
+  .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}
+  .row .k{color:var(--muted)}
+  .row .v{text-align:right;font-weight:500}
+  .v.hi{color:var(--green)} .v.lo{color:var(--amber)}
+  .tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;
+    border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .tag.measured{color:var(--gold-soft);border-color:#3a3117;background:#1a1608}
+  .tag.est{color:var(--amber);border-color:#3a2a12;background:#1a1206}
+
+  .controls{display:flex;gap:10px}
+  button{flex:1;appearance:none;border:1px solid var(--line);cursor:pointer;
+    background:var(--panel);color:var(--text);font-size:15px;font-weight:600;padding:14px;
+    border-radius:12px;transition:transform .05s ease, background .2s ease, border-color .2s ease}
+  button:hover{border-color:#2c3a53}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#e7c25a,#cf9f34);color:#191307;border-color:#8a6c1e}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+  .status{font-size:13px;color:var(--muted);text-align:center;min-height:18px;margin-top:12px}
+  .status.err{color:var(--red)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);
+    margin-right:6px;vertical-align:middle}
+  .dot.live{background:var(--green);animation:blink 1.4s infinite}
+  @keyframes blink{50%{opacity:.3}}
+
+  .foot{font-size:12px;color:var(--muted);text-align:center;line-height:1.6;margin-top:14px}
+  .foot a{color:var(--gold)}
+
+  @media (max-width:380px){.sign{--d:128px}.speed .val{font-size:44px}}
+  @media (prefers-reduced-motion:reduce){.sign.over,.dot.live{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Position · OpenStreetMap</div>
+    <h1>Hvor hurtigt må jeg køre?</h1>
+    <div class="sub">Fartgrænsen på vejen ud fra din aktuelle position</div>
+  </header>
+
+  <div class="card">
+    <div class="hero">
+      <div class="sign unknown" id="sign"><div class="num" id="limitNum">?</div></div>
+      <div class="speed">
+        <div class="val" id="speedVal">—</div>
+        <div class="unit">km/t · din fart</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="meta">
+      <div class="row"><span class="k">Vej</span><span class="v" id="roadName">–</span></div>
+      <div class="row"><span class="k">Fartgrænse</span>
+        <span class="v"><span id="limitSource" class="tag">afventer</span></span></div>
+      <div class="row"><span class="k">Næste ændring</span><span class="v" id="nextChange">–</span></div>
+      <div class="row"><span class="k">GPS-nøjagtighed</span><span class="v" id="accuracy">–</span></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="toggleBtn" class="primary">Start</button>
+    <button id="refreshBtn" disabled>Opdater nu</button>
+  </div>
+  <div class="status" id="status"><span class="dot"></span>Klar. Tryk “Start” for at måle.</div>
+
+  <div class="foot">
+    Data fra <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>
+    kan være ufuldstændig eller forældet — <strong>skiltningen på vejen har altid forrang</strong>.
+    Kør sikkert, og betjen ikke telefonen mens du kører.
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var OVERPASS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter"
+  ];
+  var RADIUS = 900;       // meters of road network to load
+  var REFETCH = 150;      // refetch when moved this far from fetch centre
+  var MAX_LOOK = 4000;    // cap for next-change search (m)
+  var MAX_HOPS = 60;
+
+  var el = {
+    sign:document.getElementById("sign"), limitNum:document.getElementById("limitNum"),
+    speedVal:document.getElementById("speedVal"), roadName:document.getElementById("roadName"),
+    limitSource:document.getElementById("limitSource"), nextChange:document.getElementById("nextChange"),
+    accuracy:document.getElementById("accuracy"), status:document.getElementById("status"),
+    toggle:document.getElementById("toggleBtn"), refresh:document.getElementById("refreshBtn")
+  };
+
+  var watchId=null, querying=false;
+  var network=null, fetchCenter=null;
+  var last={lat:null,lon:null}, prevFix=null, heading=null, currentLimit=null;
+
+  // ---------- geometry ----------
+  function toRad(d){return d*Math.PI/180;}
+  function haversine(a,b,c,d){
+    var R=6371000,dLat=toRad(c-a),dLon=toRad(d-b);
+    var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(toRad(a))*Math.cos(toRad(c))*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return 2*R*Math.asin(Math.sqrt(s));
+  }
+  function bearing(aLat,aLon,bLat,bLon){
+    var y=Math.sin(toRad(bLon-aLon))*Math.cos(toRad(bLat));
+    var x=Math.cos(toRad(aLat))*Math.sin(toRad(bLat))-Math.sin(toRad(aLat))*Math.cos(toRad(bLat))*Math.cos(toRad(bLon-aLon));
+    return (Math.atan2(y,x)*180/Math.PI+360)%360;
+  }
+  function angDiff(a,b){var d=Math.abs(a-b)%360;return d>180?360-d:d;}
+
+  // projection of P onto segment A-B → {dist,t,lat,lon}
+  function projSeg(pLat,pLon,aLat,aLon,bLat,bLon){
+    var R=6371000,lat0=toRad(pLat);
+    function X(lon){return toRad(lon)*R*Math.cos(lat0);}
+    function Y(lat){return toRad(lat)*R;}
+    var px=X(pLon),py=Y(pLat),ax=X(aLon),ay=Y(aLat),bx=X(bLon),by=Y(bLat);
+    var dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy;
+    var t=len2?((px-ax)*dx+(py-ay)*dy)/len2:0; t=Math.max(0,Math.min(1,t));
+    var cx=ax+t*dx,cy=ay+t*dy;
+    return {dist:Math.hypot(px-cx,py-cy),t:t,lat:aLat+t*(bLat-aLat),lon:aLon+t*(bLon-aLon)};
+  }
+
+  // ---------- speed limit parsing ----------
+  function estimate(tags){
+    var hw=tags.highway||"";
+    if(hw==="motorway")return{v:130,note:"motorvej"};
+    if(hw==="motorway_link")return{v:80,note:"tilkørsel"};
+    if(hw==="trunk"||hw==="trunk_link")return{v:80,note:"motortrafikvej"};
+    if(hw==="living_street")return{v:15,note:"opholds- og legeområde"};
+    return{v:null,note:"typisk 50 i by / 80 udenfor by"};
+  }
+  function parseLimit(tags){
+    var raw=tags.maxspeed;
+    if(raw){
+      var s=String(raw).trim().toLowerCase();
+      if(s==="none")return{v:null,label:"Ingen",measured:true,open:true};
+      if(s==="walk")return{v:7,label:"7",measured:true};
+      if(s==="dk:urban")return{v:50,label:"50",measured:true};
+      if(s==="dk:rural")return{v:80,label:"80",measured:true};
+      if(s==="dk:motorway")return{v:130,label:"130",measured:true};
+      var mph=s.match(/^([\d.]+)\s*mph$/);
+      if(mph){var k=Math.round(parseFloat(mph[1])*1.60934);return{v:k,label:String(k),measured:true};}
+      var n=s.match(/^([\d.]+)/);
+      if(n){var val=Math.round(parseFloat(n[1]));return{v:val,label:String(val),measured:true};}
+      return{v:null,label:String(raw),measured:true};
+    }
+    var e=estimate(tags);
+    return{v:e.v,label:e.v?String(e.v):"?",measured:false,note:e.note};
+  }
+  function roadTitle(tags){
+    return tags.name||tags.ref||({motorway:"Motorvej",motorway_link:"Til-/frakørsel",
+      trunk:"Motortrafikvej",primary:"Primærvej",secondary:"Sekundærvej",tertiary:"Mindre vej",
+      residential:"Villavej",unclassified:"Vej",living_street:"Opholdsgade"}[tags.highway]||"Ukendt vej");
+  }
+  function sameRoad(a,b){
+    if(a.ref&&b.ref&&a.ref===b.ref)return true;
+    if(a.name&&b.name&&a.name===b.name)return true;
+    return false;
+  }
+
+  // ---------- network ----------
+  function buildNetwork(elements){
+    var ways=[], nodeIndex=new Map();
+    elements.forEach(function(e){
+      if(e.type!=="way"||!e.geometry||e.geometry.length<2||!e.tags||!e.nodes)return;
+      var wi=ways.length;
+      ways.push({tags:e.tags,geom:e.geometry,nodes:e.nodes,limit:parseLimit(e.tags)});
+      for(var p=0;p<e.nodes.length;p++){
+        var id=e.nodes[p];
+        if(!nodeIndex.has(id))nodeIndex.set(id,[]);
+        nodeIndex.get(id).push({wi:wi,pos:p});
+      }
+    });
+    return{ways:ways,nodeIndex:nodeIndex};
+  }
+
+  function nearestWay(pLat,pLon){
+    var best=null,bd=Infinity;
+    var ws=network.ways;
+    for(var wi=0;wi<ws.length;wi++){
+      var g=ws[wi].geom;
+      for(var i=0;i<g.length-1;i++){
+        var pr=projSeg(pLat,pLon,g[i].lat,g[i].lon,g[i+1].lat,g[i+1].lon);
+        if(pr.dist<bd){bd=pr.dist;best={wi:wi,i:i,proj:pr};}
+      }
+    }
+    if(best)best.dist=bd;
+    return best;
+  }
+
+  function segLen(g,a,b){ // length along geom indices a..b (a<b)
+    var s=0; for(var i=a;i<b;i++)s+=haversine(g[i].lat,g[i].lon,g[i+1].lat,g[i+1].lon); return s;
+  }
+
+  // pick straightest continuation at node, excluding the way we came from
+  function bestContinuation(nodeId,arrB,cameWi,cameTags){
+    var cands=network.nodeIndex.get(nodeId)||[];
+    var best=null,bestScore=Infinity;
+    for(var c=0;c<cands.length;c++){
+      var wi=cands[c].wi,pos=cands[c].pos;
+      if(wi===cameWi)continue;
+      var g=network.ways[wi].geom;
+      var dirs=[1,-1];
+      for(var k=0;k<dirs.length;k++){
+        var nb=pos+dirs[k];
+        if(nb<0||nb>=g.length)continue;
+        var outB=bearing(g[pos].lat,g[pos].lon,g[nb].lat,g[nb].lon);
+        var diff=angDiff(outB,arrB);
+        if(diff>100)continue;
+        var score=diff-(sameRoad(network.ways[wi].tags,cameTags)?25:0);
+        if(score<bestScore){bestScore=score;best={wi:wi,pos:pos,dir:dirs[k]};}
+      }
+    }
+    return best;
+  }
+
+  // distance to next speed change in travel direction
+  function nextSpeedChange(near,travelB){
+    var cur=network.ways[near.wi];
+    var L0=cur.limit.v;
+    if(L0===null)return{unknown:true};
+
+    var g=cur.geom;
+    // forward direction along current way
+    var segB=bearing(g[near.i].lat,g[near.i].lon,g[near.i+1].lat,g[near.i+1].lon);
+    var forward=angDiff(segB,travelB)<=90;
+
+    var acc, farPos;
+    if(forward){
+      acc=haversine(near.proj.lat,near.proj.lon,g[near.i+1].lat,g[near.i+1].lon)+segLen(g,near.i+1,g.length-1);
+      farPos=g.length-1;
+    }else{
+      acc=haversine(near.proj.lat,near.proj.lon,g[near.i].lat,g[near.i].lon)+segLen(g,0,near.i);
+      farPos=0;
+    }
+    var arrB= forward
+      ? bearing(g[g.length-2].lat,g[g.length-2].lon,g[g.length-1].lat,g[g.length-1].lon)
+      : bearing(g[1].lat,g[1].lon,g[0].lat,g[0].lon);
+    var farNode=cur.nodes[farPos], cameWi=near.wi, cameTags=cur.tags, hops=0;
+
+    while(hops++<MAX_HOPS && acc<MAX_LOOK){
+      var cont=bestContinuation(farNode,arrB,cameWi,cameTags);
+      if(!cont)return{none:true,dist:acc,ended:true};
+      var w=network.ways[cont.wi], L1=w.limit.v;
+      if(L1!==null && L1!==L0)
+        return{dist:acc,next:L1,measured:w.limit.measured,road:roadTitle(w.tags)};
+      // traverse continuation fully, keep going
+      var wg=w.geom, endPos= cont.dir>0 ? wg.length-1 : 0;
+      var a=Math.min(cont.pos,endPos), b=Math.max(cont.pos,endPos);
+      acc+=segLen(wg,a,b);
+      // arrival bearing = last traversed segment
+      if(cont.dir>0) arrB=bearing(wg[endPos-1].lat,wg[endPos-1].lon,wg[endPos].lat,wg[endPos].lon);
+      else           arrB=bearing(wg[endPos+1].lat,wg[endPos+1].lon,wg[endPos].lat,wg[endPos].lon);
+      farNode=w.nodes[endPos]; cameWi=cont.wi; cameTags=w.tags;
+    }
+    return{none:true,dist:acc};
+  }
+
+  // ---------- rendering ----------
+  function fmtDist(m){
+    if(m<1000)return Math.round(m/10)*10+" m";
+    return (m/1000).toFixed(1).replace(".",",")+" km";
+  }
+  function colorSpeed(){
+    var v=el.speedVal; v.classList.remove("ok","warn","over"); el.sign.classList.remove("over");
+    var t=parseFloat(v.textContent);
+    if(isNaN(t)||currentLimit===null)return;
+    if(t<=currentLimit)v.classList.add("ok");
+    else if(t<=currentLimit*1.05)v.classList.add("warn");
+    else{v.classList.add("over");el.sign.classList.add("over");}
+  }
+  function renderSpeed(mps){
+    el.speedVal.textContent=(mps==null||isNaN(mps)||mps<0)?"—":String(Math.round(mps*3.6));
+    colorSpeed();
+  }
+  function renderLimit(p){
+    el.sign.classList.remove("unknown","nolimit","over");
+    currentLimit=(p&&typeof p.v==="number")?p.v:null;
+    el.roadName.textContent=p?p.road:"–";
+    if(!p){el.limitNum.textContent="?";el.sign.classList.add("unknown");
+      el.limitSource.textContent="ingen vej fundet";el.limitSource.className="tag";return;}
+    if(p.open){el.limitNum.textContent="∞";el.sign.classList.add("nolimit");
+      el.limitSource.textContent="ingen grænse (OSM)";el.limitSource.className="tag measured";}
+    else if(p.v===null){el.limitNum.textContent="?";el.sign.classList.add("unknown");
+      el.limitSource.textContent="ukendt · "+(p.note||"");el.limitSource.className="tag est";}
+    else{el.limitNum.textContent=p.label;
+      el.limitSource.textContent=p.measured?"målt (OSM)":"anslået · "+(p.note||"");
+      el.limitSource.className="tag "+(p.measured?"measured":"est");}
+    colorSpeed();
+  }
+  function renderNext(r){
+    var n=el.nextChange; n.className="v";
+    if(!r){n.textContent="–";return;}
+    if(r.unknown){n.textContent="ukendt fartgrænse";return;}
+    if(r.needMove){n.textContent="afventer bevægelse";return;}
+    if(r.none){n.textContent="ingen inden for "+fmtDist(r.dist);return;}
+    var arrow= r.next<currentLimit ? "↓" : "↑";
+    n.classList.add(r.next<currentLimit?"lo":"hi");
+    n.textContent=arrow+" "+r.next+" km/t · om "+fmtDist(r.dist);
+  }
+
+  function recompute(){
+    if(!network||last.lat===null)return;
+    var near=nearestWay(last.lat,last.lon);
+    if(!near){renderLimit(null);renderNext(null);setStatus("Ingen vej fundet i nærheden");return;}
+    var w=network.ways[near.wi];
+    var p=Object.assign({},w.limit); p.road=roadTitle(w.tags);
+    renderLimit(p);
+    if(heading===null)renderNext({needMove:true});
+    else renderNext(nextSpeedChange(near,heading));
+    setStatus("Opdateret · nærmeste vej "+Math.round(near.dist)+" m væk");
+  }
+
+  function setStatus(msg,err){
+    el.status.innerHTML='<span class="dot '+(watchId?"live":"")+'"></span>'+msg;
+    el.status.className="status"+(err?" err":"");
+  }
+
+  // ---------- overpass ----------
+  function buildQuery(lat,lon){
+    return "[out:json][timeout:20];"+
+      "way(around:"+RADIUS+","+lat+","+lon+")[highway]"+
+      '["highway"!~"footway|cycleway|path|steps|pedestrian|service|track|construction|proposed|bridleway|corridor|platform"];'+
+      "out tags geom;";
+  }
+  function post(url,q){
+    return fetch(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:"data="+encodeURIComponent(q)}).then(function(r){
+      if(!r.ok)throw new Error("HTTP "+r.status); return r.json();
+    });
+  }
+  function fetchNetwork(lat,lon){
+    if(querying)return; querying=true;
+    setStatus("Henter vejnet …");
+    var q=buildQuery(lat,lon);
+    post(OVERPASS[0],q).catch(function(){return post(OVERPASS[1],q);})
+      .then(function(data){
+        network=buildNetwork(data.elements||[]);
+        fetchCenter={lat:lat,lon:lon};
+        if(!network.ways.length){renderLimit(null);renderNext(null);setStatus("Ingen veje i nærheden");return;}
+        recompute();
+      })
+      .catch(function(err){setStatus("Kunne ikke hente data ("+err.message+")",true);})
+      .then(function(){querying=false;});
+  }
+
+  // ---------- geolocation ----------
+  function onPos(pos){
+    var c=pos.coords;
+    // heading: prefer GPS when moving, else derive from displacement
+    if(c.heading!=null && !isNaN(c.heading) && c.speed!=null && c.speed*3.6>3){
+      heading=c.heading;
+    } else if(prevFix){
+      var moved=haversine(prevFix.lat,prevFix.lon,c.latitude,c.longitude);
+      if(moved>8)heading=bearing(prevFix.lat,prevFix.lon,c.latitude,c.longitude);
+    }
+    if(!prevFix||haversine(prevFix.lat,prevFix.lon,c.latitude,c.longitude)>8)
+      prevFix={lat:c.latitude,lon:c.longitude};
+
+    last.lat=c.latitude; last.lon=c.longitude;
+    el.accuracy.textContent=c.accuracy?"±"+Math.round(c.accuracy)+" m":"–";
+    renderSpeed(c.speed);
+    el.refresh.disabled=false;
+
+    if(!network||!fetchCenter||haversine(fetchCenter.lat,fetchCenter.lon,c.latitude,c.longitude)>REFETCH)
+      fetchNetwork(c.latitude,c.longitude);
+    else recompute();
+  }
+  function onErr(err){
+    var m={1:"Adgang til position blev nægtet",2:"Position ikke tilgængelig",
+      3:"Tidsudløb ved positionsbestemmelse"}[err.code]||err.message;
+    setStatus(m,true); stop();
+  }
+  function start(){
+    if(!("geolocation" in navigator)){setStatus("Din browser understøtter ikke positionsbestemmelse",true);return;}
+    if(location.protocol!=="https:"&&location.hostname!=="localhost"){
+      setStatus("Positionsbestemmelse kræver HTTPS (fx GitHub Pages)",true);return;}
+    setStatus("Finder din position …");
+    watchId=navigator.geolocation.watchPosition(onPos,onErr,
+      {enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+    el.toggle.textContent="Stop"; el.toggle.classList.remove("primary");
+  }
+  function stop(){
+    if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}
+    el.toggle.textContent="Start"; el.toggle.classList.add("primary"); setStatus("Standset.");
+  }
+
+  el.toggle.addEventListener("click",function(){watchId?stop():start();});
+  el.refresh.addEventListener("click",function(){
+    if(last.lat!==null)fetchNetwork(last.lat,last.lon);
+  });
+})();
+</script>
+</body>
+</html>
