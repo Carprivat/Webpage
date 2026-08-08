@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Speedometer</title>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --panel: #121821;
+    --gold: #d4a24e;
+    --gold-bright: #f0c674;
+    --text: #cdd6e4;
+    --dim: #6b7686;
+    --track: #1e2733;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    gap: 22px;
+    background: radial-gradient(ellipse at 50% 30%, #141c28 0%, var(--bg) 70%);
+  }
+  h1 {
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--gold);
+    text-align: center;
+  }
+  .gauge-wrap { position: relative; width: min(78vw, 320px); aspect-ratio: 1; }
+  svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  .arc-bg { fill: none; stroke: var(--track); stroke-width: 14; stroke-linecap: round; }
+  .arc-fg {
+    fill: none; stroke: url(#grad); stroke-width: 14; stroke-linecap: round;
+    transition: stroke-dashoffset 0.35s ease;
+  }
+  .readout {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .speed {
+    font-size: 4.4rem; font-weight: 200; line-height: 1;
+    color: var(--gold-bright); font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 30px rgba(240, 198, 116, 0.25);
+  }
+  .unit { font-size: 0.85rem; letter-spacing: 0.2em; color: var(--dim); margin-top: 8px; }
+  .altitude {
+    width: min(78vw, 320px);
+    background: var(--panel); border: 1px solid #1c2531; border-radius: 12px;
+    padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .altitude .label { font-size: 0.62rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dim); }
+  .altitude .value { font-size: 1.7rem; font-weight: 200; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+  .altitude .value small { font-size: 0.7rem; color: var(--dim); font-weight: 400; }
+  .altitude .value.na { font-size: 0.95rem; color: var(--dim); }
+  .direction {
+    width: min(78vw, 320px);
+    background: var(--panel); border: 1px solid #1c2531; border-radius: 12px;
+    padding: 12px 18px; display: flex; align-items: center; gap: 16px;
+  }
+  .direction .info { display: flex; flex-direction: column; }
+  .direction .label { font-size: 0.62rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dim); }
+  .direction .value { font-size: 1.5rem; font-weight: 200; color: var(--gold-bright); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .direction .value small { font-size: 0.7rem; color: var(--dim); font-weight: 400; }
+  .direction .value.na { font-size: 0.95rem; color: var(--dim); }
+  .stats {
+    display: flex; gap: 14px; width: min(78vw, 320px);
+  }
+  .stat {
+    flex: 1; background: var(--panel); border: 1px solid #1c2531; border-radius: 12px;
+    padding: 12px 8px; text-align: center;
+  }
+  .stat .label { font-size: 0.62rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dim); }
+  .stat .value { font-size: 1.3rem; font-weight: 300; color: var(--text); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .value small { font-size: 0.6rem; color: var(--dim); }
+  #status {
+    font-size: 0.75rem; color: var(--dim); text-align: center; min-height: 1.1em;
+    max-width: 320px; line-height: 1.5;
+  }
+  button {
+    background: linear-gradient(180deg, var(--gold) 0%, #b8863a 100%);
+    color: #0a0e14; border: none; border-radius: 10px;
+    padding: 14px 32px; font-size: 0.9rem; font-weight: 600; letter-spacing: 0.05em;
+    cursor: pointer; transition: transform 0.1s, opacity 0.2s;
+  }
+  button:active { transform: scale(0.97); }
+  button.stop { background: linear-gradient(180deg, #3a4453 0%, #2a3240 100%); color: var(--text); }
+  .accuracy-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dim); margin-right: 6px; vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+  <h1>Speedometer</h1>
+
+  <div class="gauge-wrap">
+    <svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#d4a24e"/>
+          <stop offset="100%" stop-color="#f0c674"/>
+        </linearGradient>
+      </defs>
+      <circle class="arc-bg" cx="100" cy="100" r="85"
+              stroke-dasharray="400.5 534" />
+      <circle class="arc-fg" id="arc" cx="100" cy="100" r="85"
+              stroke-dasharray="400.5 534" stroke-dashoffset="400.5" />
+    </svg>
+    <div class="readout">
+      <div class="speed" id="speed">0</div>
+      <div class="unit">KM/T</div>
+    </div>
+  </div>
+
+  <div class="altitude">
+    <span class="label">Højde</span>
+    <span style="display:flex; align-items:baseline; gap:14px;">
+      <span class="value na" id="alt">–</span>
+      <span style="font-size:0.7rem; color:var(--dim); white-space:nowrap;">
+        maks <span id="altMax" style="color:var(--gold); font-size:0.95rem;">–</span>
+      </span>
+    </span>
+  </div>
+
+  <div class="direction">
+    <div class="info">
+      <span class="label">Retning</span>
+      <span class="value na" id="dir">–</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="label">Maks</div>
+      <div class="value"><span id="max">0</span> <small>km/t</small></div>
+    </div>
+    <div class="stat">
+      <div class="label">Gns.</div>
+      <div class="value"><span id="avg">0</span> <small>km/t</small></div>
+    </div>
+    <div class="stat">
+      <div class="label">Distance</div>
+      <div class="value"><span id="dist">0.00</span> <small>km</small></div>
+    </div>
+  </div>
+
+  <div id="status"><span class="accuracy-dot"></span><span id="statustext"></span></div>
+
+  <button id="toggle">Start</button>
+
+<script>
+(function () {
+  const MAX_KMH = 160;              // Skala på uret
+  const ARC_LEN = 400.5;           // Længde af 270°-buen (2πr·270/360, r=85)
+
+  const speedEl = document.getElementById('speed');
+  const maxEl   = document.getElementById('max');
+  const avgEl   = document.getElementById('avg');
+  const distEl  = document.getElementById('dist');
+  const altEl   = document.getElementById('alt');
+  const altMaxEl= document.getElementById('altMax');
+  const dirEl   = document.getElementById('dir');
+  const arcEl   = document.getElementById('arc');
+  const statusEl= document.getElementById('status');
+  const statusTextEl = document.getElementById('statustext');
+  const dotEl   = document.querySelector('.accuracy-dot');
+  const btn     = document.getElementById('toggle');
+
+  let watchId = null;
+  let maxSpeed = 0;
+  let maxAlt = null;      // højeste målte højde
+  let totalDist = 0;      // meter
+  let totalTime = 0;      // sekunder i bevægelse
+  let last = null;        // sidste position {lat, lon, t}
+
+  function haversine(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat/2)**2 +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function bearing(lat1, lon1, lat2, lon2) {
+    const toRad = d => d * Math.PI / 180;
+    const φ1 = toRad(lat1), φ2 = toRad(lat2);
+    const Δλ = toRad(lon2 - lon1);
+    const y = Math.sin(Δλ) * Math.cos(φ2);
+    const x = Math.cos(φ1) * Math.sin(φ2) -
+              Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+
+  const COMPASS = ['N','NØ','Ø','SØ','S','SV','V','NV'];
+  function cardinal(deg) {
+    return COMPASS[Math.round(deg / 45) % 8];
+  }
+
+  function showDirection(deg) {
+    dirEl.classList.remove('na');
+    dirEl.innerHTML = `${Math.round(deg)}° <small>${cardinal(deg)}</small>`;
+  }
+
+  function render(kmh) {
+    kmh = Math.max(0, kmh);
+    speedEl.textContent = kmh < 10 ? kmh.toFixed(1) : Math.round(kmh);
+    const frac = Math.min(kmh / MAX_KMH, 1);
+    arcEl.style.strokeDashoffset = ARC_LEN * (1 - frac);
+    maxEl.textContent = maxSpeed < 10 ? maxSpeed.toFixed(1) : Math.round(maxSpeed);
+    const avg = totalTime > 0 ? (totalDist / totalTime) * 3.6 : 0;
+    avgEl.textContent = avg < 10 ? avg.toFixed(1) : Math.round(avg);
+    distEl.textContent = (totalDist / 1000).toFixed(2);
+  }
+
+  function accuracyColor(acc) {
+    if (acc == null) return '#6b7686';
+    if (acc <= 10) return '#6fcf97';   // grøn – god
+    if (acc <= 30) return '#f0c674';   // gul – ok
+    return '#eb5757';                  // rød – dårlig
+  }
+
+  function onPosition(pos) {
+    const c = pos.coords;
+    const now = pos.timestamp / 1000;
+
+    dotEl.style.background = accuracyColor(c.accuracy);
+    statusTextEl.textContent =
+      ` GPS-nøjagtighed ±${Math.round(c.accuracy)} m`;
+
+    // Højde over havets overflade (ofte null uden god GPS)
+    if (c.altitude != null && !isNaN(c.altitude)) {
+      const acc = (c.altitudeAccuracy != null && !isNaN(c.altitudeAccuracy))
+        ? ` <small>±${Math.round(c.altitudeAccuracy)} m</small>` : '';
+      altEl.classList.remove('na');
+      altEl.innerHTML = `${Math.round(c.altitude)} <small>m.o.h.</small>${acc}`;
+      if (maxAlt == null || c.altitude > maxAlt) maxAlt = c.altitude;
+      altMaxEl.textContent = `${Math.round(maxAlt)} m`;
+    } else {
+      altEl.classList.add('na');
+      altEl.textContent = 'ikke tilgængelig';
+    }
+
+    let kmh;
+    if (c.speed != null && !isNaN(c.speed)) {
+      // Enheden giver farten direkte (m/s)
+      kmh = c.speed * 3.6;
+    } else if (last) {
+      // Beregn selv ud fra afstand/tid
+      const d = haversine(last.lat, last.lon, c.latitude, c.longitude);
+      const dt = now - last.t;
+      kmh = dt > 0 ? (d / dt) * 3.6 : 0;
+    } else {
+      kmh = 0;
+    }
+
+    // Retning: brug enhedens heading hvis den findes og vi bevæger os,
+    // ellers beregn pejling ud fra positionsændring
+    if (c.heading != null && !isNaN(c.heading) && c.speed && c.speed > 0.5) {
+      showDirection(c.heading);
+    } else if (last) {
+      const moved = haversine(last.lat, last.lon, c.latitude, c.longitude);
+      if (moved > 3) {   // kun ved reel bevægelse
+        showDirection(bearing(last.lat, last.lon, c.latitude, c.longitude));
+      }
+    }
+
+    // Akkumuler til gns. – kun segmenter hvor farten er over 15 km/t
+    if (last) {
+      const d = haversine(last.lat, last.lon, c.latitude, c.longitude);
+      const dt = now - last.t;
+      if (d > 1 && dt > 0) {                 // ignorer GPS-støj under 1 m
+        const segKmh = (d / dt) * 3.6;
+        if (segKmh > 15) {                   // kun reel kørsel tæller med
+          totalDist += d;
+          totalTime += dt;
+        }
+      }
+    }
+
+    if (kmh > maxSpeed) maxSpeed = kmh;
+    last = { lat: c.latitude, lon: c.longitude, t: now };
+    render(kmh);
+  }
+
+  function onError(err) {
+    const msgs = {
+      1: 'Adgang til lokation blev nægtet. Tillad lokation i browseren og prøv igen.',
+      2: 'Position utilgængelig – tjek at GPS/lokation er tændt.',
+      3: 'Timeout ved forsøg på at hente position.'
+    };
+    statusTextEl.textContent = ' ' + (msgs[err.code] || err.message);
+    dotEl.style.background = '#eb5757';
+  }
+
+  function start() {
+    if (!('geolocation' in navigator)) {
+      statusTextEl.textContent = ' Din browser understøtter ikke Geolocation.';
+      return;
+    }
+    maxSpeed = 0; maxAlt = null; totalDist = 0; totalTime = 0; last = null;
+    watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 15000
+    });
+    btn.textContent = 'Stop';
+    btn.classList.add('stop');
+    statusTextEl.textContent = ' Søger efter satellitter …';
+  }
+
+  function stop() {
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    last = null;
+    btn.textContent = 'Start';
+    btn.classList.remove('stop');
+    render(0);
+    altEl.classList.add('na');
+    altEl.textContent = '–';
+    altMaxEl.textContent = '–';
+    dirEl.classList.add('na');
+    dirEl.textContent = '–';
+    statusTextEl.textContent = ' Stoppet';
+  }
+
+  btn.addEventListener('click', () => watchId == null ? start() : stop());
+})();
+</script>
+</body>
+</html>
