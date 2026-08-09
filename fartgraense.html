@@ -137,8 +137,8 @@
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter"
   ];
-  var RADIUS = 900;       // meters of road network to load
-  var REFETCH = 150;      // refetch when moved this far from fetch centre
+  var RADIUS = 1500;      // meters of road network to load
+  var REFETCH = 400;      // refetch when moved this far from fetch centre
   var MAX_LOOK = 4000;    // cap for next-change search (m)
   var MAX_HOPS = 60;
 
@@ -222,11 +222,13 @@
   function buildNetwork(elements){
     var ways=[], nodeIndex=new Map();
     elements.forEach(function(e){
-      if(e.type!=="way"||!e.geometry||e.geometry.length<2||!e.tags||!e.nodes)return;
+      if(e.type!=="way"||!e.geometry||e.geometry.length<2||!e.tags)return;
+      var nodes=(e.nodes&&e.nodes.length===e.geometry.length)?e.nodes
+        :e.geometry.map(function(g){return g.lat.toFixed(7)+","+g.lon.toFixed(7);});
       var wi=ways.length;
-      ways.push({tags:e.tags,geom:e.geometry,nodes:e.nodes,limit:parseLimit(e.tags)});
-      for(var p=0;p<e.nodes.length;p++){
-        var id=e.nodes[p];
+      ways.push({tags:e.tags,geom:e.geometry,nodes:nodes,limit:parseLimit(e.tags)});
+      for(var p=0;p<nodes.length;p++){
+        var id=nodes[p];
         if(!nodeIndex.has(id))nodeIndex.set(id,[]);
         nodeIndex.get(id).push({wi:wi,pos:p});
       }
