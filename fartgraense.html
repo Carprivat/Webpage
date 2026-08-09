@@ -381,7 +381,7 @@
     return "[out:json][timeout:20];"+
       "way(around:"+RADIUS+","+lat+","+lon+")[highway]"+
       '["highway"!~"footway|cycleway|path|steps|pedestrian|service|track|construction|proposed|bridleway|corridor|platform"];'+
-      "out tags geom;";
+      "out body geom;";
   }
   function post(url,q){
     return fetch(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
